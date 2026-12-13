@@ -139,14 +139,14 @@ public class JDKStringLikeTypeDeserTest
     {
         ObjectReader r = MAPPER.readerFor(InetSocketAddress.class);
         InetSocketAddress address = r.readValue(q("127.0.0.1"));
-        assertEquals("127.0.0.1", address.getAddress().getHostAddress());
+        assertEquals("127.0.0.1", address.getHostName());
 
         InetSocketAddress ip6 = r.readValue(q("2001:db8:85a3:8d3:1319:8a2e:370:7348"));
-        assertEquals("2001:db8:85a3:8d3:1319:8a2e:370:7348", ip6.getAddress().getHostAddress());
+        assertEquals("2001:db8:85a3:8d3:1319:8a2e:370:7348", ip6.getHostName());
 
         InetSocketAddress ip6port = r.readValue(
                 q("[2001:db8:85a3:8d3:1319:8a2e:370:7348]:443"));
-        assertEquals("2001:db8:85a3:8d3:1319:8a2e:370:7348", ip6port.getAddress().getHostAddress());
+        assertEquals("[2001:db8:85a3:8d3:1319:8a2e:370:7348]", ip6port.getHostName());
         assertEquals(443, ip6port.getPort());
 
         // should we try resolving host names? That requires connectivity...
@@ -168,6 +168,40 @@ public class JDKStringLikeTypeDeserTest
             verifyException(e, "from String \""+BAD_VALUE+"\"");
             verifyException(e, "Bracketed IPv6 address must contain closing bracket");
         }
+    }
+
+    // [databind#5951]: deserialization must not resolve host names (no DNS lookup)
+    @Test
+    public void testInetSocketAddressNotResolved() throws Exception
+    {
+        ObjectReader r = MAPPER.readerFor(InetSocketAddress.class);
+
+        // host name only (would be resolved via local name service if looked up)
+        InetSocketAddress address = r.readValue(q("localhost"));
+        assertTrue(address.isUnresolved());
+        assertNull(address.getAddress());
+        assertEquals("localhost", address.getHostString());
+        assertEquals(0, address.getPort());
+
+        // host:port
+        address = r.readValue(q("localhost:8080"));
+        assertTrue(address.isUnresolved());
+        assertNull(address.getAddress());
+        assertEquals("localhost", address.getHostString());
+        assertEquals(8080, address.getPort());
+
+        // bracketed IPv6 with port
+        address = r.readValue(q("[::1]:443"));
+        assertTrue(address.isUnresolved());
+        assertNull(address.getAddress());
+        assertEquals(443, address.getPort());
+
+        // IP literals are not converted to resolved addresses either
+        address = r.readValue(q("127.0.0.1:80"));
+        assertTrue(address.isUnresolved());
+        assertNull(address.getAddress());
+        assertEquals("127.0.0.1", address.getHostString());
+        assertEquals(80, address.getPort());
     }
 
     @Test
